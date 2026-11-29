@@ -340,18 +340,20 @@ async function viewPractice(params) {
 
   $app.innerHTML = `
     <div class="row wrap small" style="margin-bottom:6px">
-      <span class="badge">Tase ${q.level}</span>${review ? `<span class="badge review">Kordamine</span>` : ""}
+      <span class="badge">Tase ${q.level}</span>${review ? `<span class="badge review">Kordamine</span>` : ""}${/^EFO/.test(q.source || "") ? `<span class="badge olymp">Olümpiaad</span>` : ""}
       <span class="muted grow">${esc(sub.title)}</span>${UNITS_BTN}
     </div>
     <div class="card">
       <div class="qtext" id="qt"></div>
       ${figure(q)}
-      <div class="answer-row" id="ansrow">
+      <div class="answer-row" id="ansrow" ${q.kind === "photo" ? "hidden" : ""}>
         <input id="ans" inputmode="decimal" autocomplete="off" placeholder="Vastus">
         ${unitTag(q.unit)}
         <button id="check">Kontrolli</button>
       </div>
-      ${NUMKEYS}
+      ${q.kind === "photo"
+        ? `<div class="photoonly">✍️ Selles ülesandes pole üht arvulist vastust: hinnatakse lahenduskäiku. Kirjuta lahendus paberile ja pildista. Hinnang vähemalt 7/10 loeb ülesande lahendatuks.</div>`
+        : NUMKEYS}
       <div id="fb"></div>
       <div class="tools" id="tools">
         <button class="soft" data-mode="hint">💡 Vihje</button>
@@ -411,7 +413,7 @@ async function viewPractice(params) {
     bindPhoto();
     const after = document.getElementById("after");
     after.innerHTML = `
-      <div class="solution"><b>Vastus: ${fmtNum(r.answer.value)} ${esc(r.answer.unit)}</b><div id="sol"></div></div>
+      <div class="solution">${r.answer ? `<b>Vastus: ${fmtNum(r.answer.value)} ${esc(r.answer.unit)}</b>` : ""}${r.final ? `<div id="final"></div>` : ""}<div id="sol"></div></div>
       ${r.rating != null ? `<p class="small muted" style="margin-top:8px">Tase: ${levelName(r.rating)} ${r.delta >= 0 ? "▲" : "▼"}</p>` : ""}
       <div class="mustphoto" id="mustphoto" ${needPhoto ? "" : "hidden"}>
         <b class="serif">📷 Nüüd pildista oma lahendus</b>
@@ -419,6 +421,7 @@ async function viewPractice(params) {
         <button class="accent block" data-photo>Pildista lahendus</button>
       </div>
       <a class="btn block" id="nextq" href="#" ${needPhoto ? "hidden" : ""}>Järgmine ülesanne →</a>`;
+    if (r.final) setRich(document.getElementById("final"), "**Vastus:** " + r.final);
     setRich(document.getElementById("sol"), r.solution);
     bindPhoto();
     document.getElementById("nextq").onclick = (e) => { e.preventDefault(); route(); };
@@ -481,7 +484,16 @@ async function viewPractice(params) {
       if (g.readable) st.photoOk = true;
       if (g.readable && st.needPhoto) unlockNext();
       else if (!g.readable && st.needPhoto) bubble.insertAdjacentHTML("beforeend", `<p class="small"><b>Pildista uuesti</b>, et järgmine ülesanne avaneks.</p>`);
-      if (g.final_answer_correct && !st.done) {
+      if (!st.done && q.kind === "photo") {
+        // Photo-only problems: a mark of 7/10 or more solves it; otherwise improve and send again.
+        st.tries++;
+        if (g.readable && g.score >= 7) {
+          $fb.innerHTML = `<div class="feedback good">Lahendatud! Hinnang ${g.score}/10.</div>`;
+          await finish("correct");
+        } else if (g.readable) {
+          $fb.innerHTML = `<div class="feedback bad">Hinnang ${g.score}/10. Paranda lahendust ja pildista uuesti (vaja vähemalt 7/10) või küsi vihjet.</div>`;
+        }
+      } else if (g.final_answer_correct && !st.done) {
         st.tries++;
         $fb.innerHTML = `<div class="feedback good">Lõppvastus on õige!</div>`;
         await finish("correct");
@@ -495,7 +507,7 @@ async function viewPractice(params) {
   };
   if (nx.needPhoto) {
     $fb.innerHTML = `<div class="feedback good">Selle ülesande vastus on õige. Enne järgmist ülesannet pildista oma lahendus.</div>`;
-    showDone({ answer: nx.answer, solution: nx.solution }, true);
+    showDone({ answer: nx.answer, final: nx.final, solution: nx.solution }, true);
   }
   const $askq = document.getElementById("askq");
   document.getElementById("asksend").onclick = () => { const t = $askq.value.trim(); if (t) { $askq.value = ""; ask("chat", t); } };

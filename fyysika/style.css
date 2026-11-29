@@ -215,3 +215,5 @@ td, th { text-align: left; padding: 6px 4px; border-top: 1px solid var(--line); 
 #usheetq { width: 100%; margin: 4px 0 8px; }
 .uback { min-height: 0; padding: 4px 10px; font-size: 14px; margin-bottom: 10px; }
 body.sheet-open { overflow: hidden; }
+.photoonly { border: 1px dashed var(--gold); border-radius: 12px; padding: 10px 12px; font-size: 15px; margin: 4px 0 6px; }
+.badge.olymp { border-color: var(--soul); color: var(--soul); }
