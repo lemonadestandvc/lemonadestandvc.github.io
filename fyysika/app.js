@@ -125,12 +125,14 @@ async function route() {
   }
   abandonQuestion();
   closeUnitSheet();
+  clearInterval(mockTimer);
   renderNav(path, me);
   window.scrollTo(0, 0);
   try {
     if (path === "/login") return await viewLogin();
     if (path === "/practice") return await viewPractice(params);
     if (path === "/test") return await viewTest();
+    if (path === "/mock") return await viewMock(params);
     if (path === "/cards") return viewCards(params);
     if (path === "/units") return viewUnits(params);
     if (path === "/ask") return viewAsk();
@@ -187,8 +189,16 @@ function pinStep(p) {
 // ------------------------------------------------------------ home
 async function viewHome() {
   const me = store.get("me");
-  const [s, diag] = await Promise.all([api("/summary"), api("/diag/status")]);
+  const [s, diag, mock] = await Promise.all([api("/summary"), api("/diag/status"), api("/mock/status")]);
   const next = META.events.find((e) => daysTo(e.date) >= 0);
+  const kool = META.events.find((e) => e.id === "kool");
+  const mockCard = mock.open
+    ? `<div class="card advice"><h3>Proovivoor käib</h3><p class="small">${esc(mock.open.title)} · ${Math.max(0, Math.round((mock.open.endsAt - mock.open.now) / 60e3))} min jäänud</p><a class="btn block accent" href="#/mock">Jätka proovivooru</a></div>`
+    : diag.status === "done" && kool && daysTo(kool.date) >= 0
+    ? `<div class="card"><div class="row"><h3 class="grow">Proovivoor</h3><span class="muted small">koolivooruni ${daysTo(kool.date)} päeva</span></div>
+        <p class="small">5 ülesannet, ${Math.round(mock.minutes / 60)} tundi, nagu päris koolivoorus. ${mock.history.length ? `Viimane: ${esc(mock.history[0].title)}, ${fmtPts(mock.history[0].total)}/${mock.history[0].max} p.` : ""}</p>
+        <a class="btn block ghost" href="#/mock">Vaata proovivoore</a></div>`
+    : "";
   const testCard = diag.status === "done" ? "" : `
     <div class="card advice">
       <h3>${diag.status === "open" ? "Tasemetest on pooleli" : "Alusta tasemetestiga"}</h3>
@@ -205,6 +215,7 @@ async function viewHome() {
   $app.innerHTML = `
     <h1>Tere, ${esc(me.name)}!</h1>
     ${testCard}
+    ${mock.open ? mockCard : ""}
     <div class="card row">
       <div class="vessel" style="--p:${p}" title="Tänased minutid"><div>${mins}<small>/ ${s.today.goalMin} min</small></div></div>
       <div class="grow">
@@ -214,6 +225,7 @@ async function viewHome() {
         <a class="btn block ${diag.status === "done" ? "accent" : "ghost"}" style="margin-top:10px" href="#/practice">${mins ? "Jätka trenni" : "Alusta tänast trenni"}</a>
       </div>
     </div>
+    ${mock.open ? "" : mockCard}
     ${Object.entries(subsByTopic).map(([t, subs]) => `
       <h2>${esc(META.topics[t])}</h2>
       <div class="card">
@@ -304,6 +316,146 @@ function testResults(results) {
     <a class="btn block accent" href="#/practice">Alusta trenni</a>`;
 }
 
+// ------------------------------------------------------------ mock round (proovivoor)
+// Like the real school round: all problems at once, a clock, work on paper, one photo per
+// problem. Photos are marked straight away but the marks are shown only at the end.
+let mockTimer = null;
+const fmtPts = (x) => String(x).replace(".", ",");
+const fmtClock = (ms) => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+};
+
+async function viewMock(params) {
+  if (params.get("result")) return mockResult((await api("/mock/result", { id: +params.get("result") })).result);
+  const st = await api("/mock/status");
+  if (st.open) return mockExam(st.open);
+  const hours = Math.round(st.minutes / 60);
+  $app.innerHTML = `<h1>Proovivoor</h1>
+    <div class="card">
+      <p>Nagu päris koolivoorus: 5 ülesannet ja ${hours} tundi aega. Lahendad paberil ja iga ülesande lahenduse pildistad. Vihjeid ega õpetajat ei ole, kalkulaator on lubatud.</p>
+      <p class="small muted">Fotod hinnatakse kohe, aga punktid ja žürii kokkuvõte tulevad alles lõpus. Pärast aja lõppu on ${"20"} minutit, et viimased lahendused pildistada. Vooru võib vahepeal kinni panna, kell jookseb edasi.</p>
+    </div>
+    <h2>Vali voor</h2>
+    ${st.papers.map((p) => `
+      <div class="card">
+        <div class="row"><b class="grow">${esc(p.title)}</b><span class="small muted">${p.count} ül · ${p.max} p</span></div>
+        <p class="small muted">${esc(p.note)}${p.done ? ` · tehtud ${esc(fmtStamp(p.done.finished_at))}: <b>${fmtPts(p.done.total)}/${p.done.max} p</b>` : ""}</p>
+        <button class="block ${p.done ? "ghost" : "accent"}" data-start="${esc(p.id)}">${p.done ? "Tee uuesti" : "Alusta"}</button>
+      </div>`).join("")}
+    <div class="card">
+      <div class="row"><b class="grow">Koostatud proovivoor</b><span class="small muted">5 ül · 50 p</span></div>
+      <p class="small muted">5 uut ülesannet varasematest olümpiaadidest ja äpi kogust: 2 soojusõpetusest, 2 elektrist, 1 mehaanikast või optikast. Iga kord erinev.</p>
+      <button class="block" data-start="gen">Alusta</button>
+    </div>
+    ${st.history.length ? `<h2>Tehtud voorud</h2><div class="card">${st.history.map((h) => `
+      <a class="sub row" href="#/mock?result=${h.id}"><span class="grow">${esc(h.title)}</span><span class="small muted">${esc(fmtStamp(h.finished_at))}</span><b style="margin-left:8px">${fmtPts(h.total)}/${h.max}</b></a>`).join("")}</div>` : ""}`;
+  $app.querySelectorAll("[data-start]").forEach((b) => (b.onclick = async () => {
+    const p = st.papers.find((x) => x.id === b.dataset.start);
+    const warn = p?.done ? "\n\nNB! Oled seda vooru juba teinud ja lahendusi näinud, seega tulemus on parem kui päriselt." : "";
+    if (!confirm(`Alustad proovivooru? Aeg (${hours} tundi) hakkab kohe jooksma. Pane valmis paber, pliiats ja kalkulaator.${warn}`)) return;
+    b.disabled = true;
+    try { mockExam((await api("/mock/start", { paper: b.dataset.start })).open); }
+    catch (e) { alert(e.message); b.disabled = false; }
+  }));
+}
+
+function mockExam(m) {
+  const skew = Date.now() - m.now; // the phone clock may be off; follow the server
+  $app.innerHTML = `
+    <div class="timer" id="timer"></div>
+    <h1>${esc(m.title)}</h1>
+    ${m.problems.map((p, i) => `
+      <div class="card" id="mp-${esc(p.id)}">
+        <div class="row small" style="margin-bottom:6px"><b class="serif grow">${i + 1}. ülesanne</b><span class="badge">${p.points} p</span></div>
+        <div class="qtext" data-qt="${i}"></div>
+        ${figure(p)}
+        ${p.kind === "photo" ? `<p class="small muted">Siin pole üht arvulist vastust: hinnatakse lahenduskäiku.</p>` : ""}
+        <div class="small" data-status></div>
+        <button class="soft block" data-shoot style="margin-top:8px"></button>
+      </div>`).join("")}
+    <input type="file" id="mphoto" accept="image/*" multiple hidden>
+    <button class="accent block" id="mfinish">Esita proovivoor</button>
+    <p class="center small muted">Vooru võib pooleli jätta. Kell jookseb edasi.</p>`;
+  m.problems.forEach((p, i) => setRich($app.querySelector(`[data-qt="${i}"]`), p.text));
+  const status = (p) => {
+    const card = document.getElementById("mp-" + p.id);
+    card.querySelector("[data-status]").innerHTML = !p.photo ? `<span class="muted">Lahendust pole veel pildistatud.</span>`
+      : p.photo.readable ? `<span style="color:var(--good)">✓ Lahendus pildistatud${p.photo.count > 1 ? ` (${p.photo.count} korda, arvestatakse viimast)` : ""}.</span>`
+      : `<span class="err">⚠ Fotolt ei saanud lugeda. Pildista uuesti.</span>`;
+    card.querySelector("[data-shoot]").textContent = p.photo?.readable ? "📷 Pildista uuesti" : "📷 Pildista lahendus";
+  };
+  m.problems.forEach(status);
+
+  const $timer = document.getElementById("timer");
+  const tick = () => {
+    const now = Date.now() - skew;
+    if (now < m.endsAt) $timer.innerHTML = `⏱ <b>${fmtClock(m.endsAt - now)}</b> jäänud`;
+    else if (now < m.graceEndsAt) { $timer.innerHTML = `⏰ <b>Aeg on läbi!</b> Pildista viimased lahendused ja esita (${fmtClock(m.graceEndsAt - now)})`; $timer.classList.add("over"); }
+    else { clearInterval(mockTimer); route(); } // the server closes the round on the next call
+  };
+  clearInterval(mockTimer);
+  mockTimer = setInterval(tick, 1000);
+  tick();
+
+  const $photo = document.getElementById("mphoto");
+  let current = null;
+  $app.querySelectorAll("[data-shoot]").forEach((b, i) => (b.onclick = () => { current = m.problems[i]; $photo.value = ""; $photo.click(); }));
+  $photo.onchange = async () => {
+    const files = [...$photo.files].slice(0, 3);
+    if (!files.length || !current) return;
+    const p = current, card = document.getElementById("mp-" + p.id);
+    const btn = card.querySelector("[data-shoot]");
+    btn.disabled = true;
+    card.querySelector("[data-status]").innerHTML = `<span class="muted">Saadan ja kontrollin, kas foto on loetav…</span>`;
+    try {
+      const r = await api("/mock/photo", { id: m.id, qid: p.id, images: await Promise.all(files.map(shrinkImage)) });
+      p.photo = { readable: r.readable, count: (p.photo?.count || 0) + 1 };
+      status(p);
+      if (!r.readable && r.note) card.querySelector("[data-status]").insertAdjacentHTML("beforeend", `<div class="small muted">${esc(r.note)}</div>`);
+    } catch (e) {
+      card.querySelector("[data-status]").innerHTML = `<span class="err">${esc(e.message)}</span>`;
+    }
+    btn.disabled = false;
+  };
+  document.getElementById("mfinish").onclick = async (e) => {
+    const missing = m.problems.filter((p) => !p.photo?.readable).length;
+    if (!confirm(missing ? `${missing} ülesande lahendus on pildistamata, need saavad 0 punkti. Esitada ikkagi?` : "Esitada proovivoor? Pärast seda näed punkte ja lahendusi.")) return;
+    e.target.disabled = true;
+    e.target.textContent = "Žürii hindab…";
+    try { clearInterval(mockTimer); mockResult((await api("/mock/finish", { id: m.id })).result); }
+    catch (err) { alert(err.message); e.target.disabled = false; e.target.textContent = "Esita proovivoor"; }
+  };
+}
+
+function mockResult(r) {
+  window.scrollTo(0, 0);
+  const pct = Math.round((r.total / r.max) * 100);
+  $app.innerHTML = `<h1>${esc(r.title)}</h1>
+    <div class="card center">
+      <div class="stat">${fmtPts(r.total)} / ${r.max}</div><div class="muted small">punkti (${pct}%)${r.minutes != null ? ` · ${r.minutes} min` : ""}</div>
+      <div class="bar" style="margin-top:8px"><i style="width:${pct}%"></i></div>
+    </div>
+    ${r.jury ? `<div class="card advice"><b>Žürii kokkuvõte</b><div id="jury"></div></div>` : ""}
+    ${r.rows.map((x, i) => `
+      <div class="card">
+        <div class="row"><b class="serif grow">${i + 1}. ${esc(x.title)}</b><b>${fmtPts(x.points)}/${x.max} p</b></div>
+        <div class="bar"><i style="width:${Math.round((x.points / x.max) * 100)}%"></i></div>
+        ${x.photo ? `<ul class="steps small">${x.steps.map((s) => `<li class="${s.ok ? "ok" : "no"}" data-rich="${esc(s.text)}"></li>`).join("")}</ul>
+          <div class="small" data-rich="${esc(x.summary)}"></div>
+          ${x.next_step ? `<div class="small"><b>Järgmine samm:</b> <span data-rich="${esc(x.next_step)}"></span></div>` : ""}`
+          : `<p class="small muted">Lahendust ei pildistatud.</p>`}
+        <details style="margin-top:8px"><summary class="small"><b>Ülesanne ja lahendus</b></summary>
+          <div class="qtext small" data-rich="${esc(x.text)}"></div>${figure(x)}
+          <div class="solution">${x.answer ? `<b>Vastus: ${fmtNum(x.answer.value)} ${esc(x.answer.unit)}</b>` : ""}${x.final ? `<div data-rich="${esc("**Vastus:** " + x.final)}"></div>` : ""}<div data-rich="${esc(x.solution)}"></div></div>
+        </details>
+      </div>`).join("")}
+    <p class="small muted center">Alla 7/10 hinnatud ülesanded tulevad kordamiseks tagasi (võimalusel uute arvudega).</p>
+    <a class="btn block" href="#/mock">Proovivoorude juurde</a>`;
+  if (r.jury) setRich(document.getElementById("jury"), r.jury);
+  $app.querySelectorAll("[data-rich]").forEach((el) => { el.innerHTML = rich(el.dataset.rich).replace(/^<p>|<\/p>\s*$/g, ""); typeset(el); });
+}
+
 // The iPhone number pad has no minus sign or exponent, so the answer field gets two extra keys.
 const NUMKEYS = `<div class="numkeys"><button type="button" class="soft" data-ins="-">−</button><button type="button" class="soft" data-ins="e">·10ⁿ</button><span class="small muted">nt 6,2·10¹⁸ → 6,2e18</span></div>`;
 function wireNumKeys($ans) {
@@ -340,7 +492,7 @@ async function viewPractice(params) {
 
   $app.innerHTML = `
     <div class="row wrap small" style="margin-bottom:6px">
-      <span class="badge">Tase ${q.level}</span>${review ? `<span class="badge review">Kordamine</span>` : ""}${/^EFO/.test(q.source || "") ? `<span class="badge olymp">Olümpiaad</span>` : ""}
+      <span class="badge">Tase ${q.level}</span>${review ? `<span class="badge review">Kordamine${q.variant ? " · uued arvud" : ""}</span>` : ""}${/^EFO/.test(q.source || "") ? `<span class="badge olymp">Olümpiaad</span>` : ""}
       <span class="muted grow">${esc(sub.title)}</span>${UNITS_BTN}
     </div>
     <div class="card">
@@ -692,6 +844,10 @@ async function viewParent() {
     <div class="card"><h3>Tasemetest</h3>${s.diag
       ? `<p class="small muted">Tehtud ${esc(s.diag.finished_at.slice(0, 10))}</p>${s.diag.results.map((r) => `<div class="row small"><span class="grow">${esc(r.title)}</span><span>${levelName(r.rating)}</span></div>`).join("")}`
       : `<p class="muted">Veel tegemata. Test ilmub ${esc(s.name)} avalehel esimese asjana.</p>`}</div>
+    <div class="card"><h3>Proovivoorud</h3>${s.mocks.length
+      ? s.mocks.map((h) => `<a class="sub row" href="#/mock?result=${h.id}"><span class="grow">${esc(h.title)}</span><span class="small muted">${esc(fmtStamp(h.finished_at))}</span><b style="margin-left:8px">${fmtPts(h.total)}/${h.max}</b></a>`).join("")
+      : `<p class="muted">Veel tegemata. Proovivoor on ${esc(s.name)} avalehel.</p>`}</div>
+    <details class="card" data-weekly><summary><b>Nädala kokkuvõte</b> <span class="small muted">(sama, mis pühapäeval e-postiga)</span></summary><div class="weekly" style="margin-top:8px">…</div></details>
     <div class="card grid2">
       <div><div class="stat">${Math.round(sm.today.seconds / 60)} / ${s.daily_goal_min}</div><div class="muted small">min täna</div></div>
       <div><div class="stat">${sm.week.minutes}</div><div class="muted small">min 7 päevaga</div></div>
@@ -733,6 +889,12 @@ async function viewParent() {
       a.querySelector("img").src = src;
       a.href = src; a.target = "_blank";
     });
+  }));
+  $app.querySelectorAll("[data-weekly]").forEach((d) => d.addEventListener("toggle", async () => {
+    const box = d.querySelector(".weekly");
+    if (!d.open || box.dataset.loaded) return;
+    box.dataset.loaded = "1";
+    try { box.textContent = (await api("/weekly")).text; } catch (e) { box.textContent = e.message; }
   }));
   document.getElementById("savegoal").onclick = async () => { await api("/goal", { minutes: +document.getElementById("goal").value }); route(); };
   $app.querySelectorAll("[data-rename]").forEach((b) => (b.onclick = async () => {
