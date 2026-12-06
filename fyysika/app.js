@@ -59,15 +59,19 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const h = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 
 // Markdown + LaTeX: protect math from the markdown parser, then let KaTeX render it.
+// KaTeX rejects a bare command as a subscript (T_\max), which LaTeX allows; the tutor and the
+// new-numbers versions sometimes write it, so it is wrapped in braces before rendering.
+const fixTex = (m) => m.replace(/([_^])\\([A-Za-z]+)(?![A-Za-z{])/g, "$1{\\$2}");
 function rich(text) {
   const math = [];
-  let s = String(text || "").replace(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g, (m) => { math.push(m); return `@@M${math.length - 1}@@`; });
+  let s = String(text || "").replace(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g, (m) => { math.push(fixTex(m)); return `@@M${math.length - 1}@@`; });
   s = window.marked ? marked.parse(s, { breaks: true }) : esc(s).replace(/\n/g, "<br>");
   return s.replace(/@@M(\d+)@@/g, (_, i) => esc(math[+i]));
 }
 function typeset(el) {
   if (window.renderMathInElement) {
-    renderMathInElement(el, { delimiters: [{ left: "$$", right: "$$", display: true }, { left: "$", right: "$", display: false }], throwOnError: false });
+    // A formula that still fails shows as plain text in the normal colour, not alarm red.
+    renderMathInElement(el, { delimiters: [{ left: "$$", right: "$$", display: true }, { left: "$", right: "$", display: false }], throwOnError: false, errorColor: "inherit" });
   }
 }
 function setRich(el, text) { el.innerHTML = rich(text); typeset(el); }
