@@ -77,6 +77,8 @@ function typeset(el) {
 function setRich(el, text) { el.innerHTML = rich(text); typeset(el); }
 
 const fmtNum = (x) => String(Number(Number(x).toPrecision(3))).replace(".", ",");
+// Progress bar with a tick at the placement-test starting level.
+const bar = (rating, start) => `<div class="bar"><i style="width:${pct(rating)}%"></i>${start != null ? `<b class="start" style="left:${pct(start)}%" title="Algus: ${levelName(start)}"></b>` : ""}</div>`;
 const pct = (rating) => Math.max(0, Math.min(100, Math.round(((rating - 0.5) / 5) * 100)));
 const levelName = (r) => (r < 1.5 ? "algaja" : r < 2.5 ? "põhitase" : r < 3.5 ? "kooliolümpiaad" : r < 4.5 ? "piirkonnavoor" : "lõppvoor");
 // Streak as a row of masks: one filled per day in the current 7-day stretch.
@@ -230,13 +232,14 @@ async function viewHome() {
       </div>
     </div>
     ${mock.open ? "" : mockCard}
+    ${Object.values(s.subtopics).some((x) => x.start != null) ? `<p class="small muted" style="margin:14px 0 0">Kuldne tõmmis ribal näitab, kust sa tasemetestis alustasid.</p>` : ""}
     ${Object.entries(subsByTopic).map(([t, subs]) => `
       <h2>${esc(META.topics[t])}</h2>
       <div class="card">
         ${subs.map(([k, sub]) => { const st = s.subtopics[k]; return `
           <a class="sub" href="#/practice?subtopic=${k}">
             <div class="row"><span class="grow">${esc(sub.title)}</span><span class="muted small">${levelName(st.rating)}</span></div>
-            <div class="bar"><i style="width:${pct(st.rating)}%"></i></div>
+            ${bar(st.rating, st.start)}
             <div class="muted small">${st.done}/${st.total} lahendatud</div>
           </a>`; }).join("")}
         <a class="btn ghost block" style="margin-top:8px" href="#/practice?topic=${t}">Harjuta kõike: ${esc(META.topics[t].toLowerCase())}</a>
@@ -869,7 +872,7 @@ async function viewParent() {
     </div>
     <div class="card"><h3>Minutid 14 päeva jooksul</h3><div class="days">${days.join("")}</div><p class="small muted">Roheline: päeva eesmärk täis. 🔥 ${sm.streak} päeva järjest.</p></div>
     <div class="card"><h3>Tase teemade kaupa</h3>${Object.entries(sm.subtopics).map(([k, st]) => `
-      <div class="sub"><div class="row"><span class="grow">${esc(META.subtopics[k].title)}</span><span class="small muted">${levelName(st.rating)} · ${st.done}/${st.total}</span></div><div class="bar"><i style="width:${pct(st.rating)}%"></i></div></div>`).join("")}</div>
+      <div class="sub"><div class="row"><span class="grow">${esc(META.subtopics[k].title)}</span><span class="small muted">${levelName(st.rating)} · ${st.done}/${st.total}</span></div>${bar(st.rating, st.start)}</div>`).join("")}<p class="small muted">▮ märgib taset tasemetesti ajal.</p></div>
     <div class="card"><h3>Viimased ülesanded</h3>${s.recent.length ? `<table><tr><th>Ül.</th><th>Tase</th><th>Tulemus</th><th>Aeg</th></tr>${s.recent.map((r) => `
       <tr><td>${esc(r.qid)}</td><td>${r.level ?? ""}</td><td>${r.outcome === "wrong" ? "❌ tasemetest" : r.outcome === "correct" ? (r.tries === 1 && !r.hints ? "✅ puhtalt" : `✅ ${r.tries}. katse${r.hints ? ", " + r.hints + " vihjet" : ""}`) : "👀 vaatas lahendust"}</td><td>${Math.round(r.seconds / 60)} min</td></tr>`).join("")}</table>` : `<p class="muted">Veel pole midagi lahendatud.</p>`}</div>
     <div class="card"><h3>Pildistatud lahendused</h3>${s.solutions.length ? s.solutions.map((x) => `

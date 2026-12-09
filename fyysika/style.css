@@ -152,7 +152,8 @@ details.sol > summary { cursor: pointer; list-style: none; }
 .tools button { font-size: 14px; padding: 10px 6px; min-height: 44px; }
 .ask-row { display: flex; gap: 8px; margin-top: 10px; }
 .ask-row textarea { min-height: 46px; height: 46px; resize: none; }
-.bar { height: 6px; background: #0d1426; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; margin: 4px 0; }
+.bar { position: relative; height: 6px; background: #0d1426; border: 1px solid var(--line); border-radius: 99px; margin: 4px 0; }
+.bar > .start { position: absolute; top: -4px; width: 3px; height: 14px; margin-left: -1px; border-radius: 2px; background: var(--gold); box-shadow: 0 0 4px rgba(0,0,0,.8); }
 .bar > i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--soul-dim), var(--soul)); box-shadow: 0 0 8px rgba(159, 216, 236, .6); }
 .sub { padding: 10px 0; border-top: 1px solid var(--line); display: block; color: inherit; text-decoration: none; }
 .sub:first-of-type { border-top: 0; }
