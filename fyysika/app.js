@@ -782,10 +782,19 @@ function openUnitSheet(id, from) {
   sheet.querySelector(".sheetclose").onclick = closeUnitSheet;
   document.body.append(sheet);
   document.body.classList.add("sheet-open");
+  // Keep the sheet inside the visible area, above the on-screen keyboard.
+  const vv = window.visualViewport;
+  if (vv) {
+    const fit = () => { sheet.style.height = vv.height + "px"; sheet.style.transform = `translateY(${vv.offsetTop}px)`; };
+    fit(); vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit);
+    sheet._unfit = () => { vv.removeEventListener("resize", fit); vv.removeEventListener("scroll", fit); };
+  }
   id ? entry(id, from) : list();
 }
 function closeUnitSheet() {
-  document.getElementById("usheet")?.remove();
+  const sh = document.getElementById("usheet");
+  sh?._unfit?.();
+  sh?.remove();
   document.body.classList.remove("sheet-open");
 }
 addEventListener("keydown", (e) => { if (e.key === "Escape") closeUnitSheet(); });
