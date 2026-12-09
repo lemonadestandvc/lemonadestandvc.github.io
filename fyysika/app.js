@@ -324,6 +324,14 @@ function testResults(results) {
 }
 
 // ------------------------------------------------------------ mock round (proovivoor)
+// The mistakes that cost Otto most points on written solutions (from the marked photos).
+const CHECKLIST = (open) => `<details class="checklist" ${open ? "open" : ""}><summary>✅ Kontrolli enne pildistamist</summary>
+  <label><input type="checkbox"> Kirjutasin enne arvutamist valemi või seaduse tähtedega üles (nt Q = c·m·Δt, peegeldumisnurk = langemisnurk).</label>
+  <label><input type="checkbox"> Iga arvu juures on ühik ja kJ, cm, mm jne on teisendatud.</label>
+  <label><input type="checkbox"> Ümardasin alles lõpus ja arvutasin kalkulaatoriga üle.</label>
+  <label><input type="checkbox"> Lõppvastus on eraldi välja kirjutatud, ühikuga ja õige tähisega (lõpptemperatuur on t, mitte Δt).</label>
+  <label><input type="checkbox"> Vastus on mõistlik: suurusjärk, täisarv (nt lampide arv) ja "mitu korda" on õige.</label></details>`;
+
 // Like the real school round: all problems at once, a clock, work on paper, one photo per
 // problem. Photos are marked straight away but the marks are shown only at the end.
 let mockTimer = null;
@@ -382,6 +390,7 @@ function mockExam(m) {
         <button class="soft block" data-shoot style="margin-top:8px"></button>
       </div>`).join("")}
     <input type="file" id="mphoto" accept="image/*" multiple hidden>
+    ${CHECKLIST(false)}
     <button class="accent block" id="mfinish">Esita proovivoor</button>
     <p class="center small muted">Vooru võib pooleli jätta. Kell jookseb edasi.</p>`;
   m.problems.forEach((p, i) => setRich($app.querySelector(`[data-qt="${i}"]`), p.text));
@@ -511,7 +520,7 @@ async function viewPractice(params) {
         <button id="check">Kontrolli</button>
       </div>
       ${q.kind === "photo"
-        ? `<div class="photoonly">✍️ Selles ülesandes pole üht arvulist vastust: hinnatakse lahenduskäiku. Kirjuta lahendus paberile ja pildista. Hinnang vähemalt 7/10 loeb ülesande lahendatuks.</div>`
+        ? `<div class="photoonly">✍️ Selles ülesandes pole üht arvulist vastust: hinnatakse lahenduskäiku. Kirjuta lahendus paberile ja pildista. Hinnang vähemalt 7/10 loeb ülesande lahendatuks.</div>${CHECKLIST(true)}`
         : NUMKEYS}
       <div id="fb"></div>
       <div class="tools" id="tools">
@@ -521,6 +530,7 @@ async function viewPractice(params) {
         <button class="ghost" id="reveal">Näita lahendust</button>
       </div>
       <input type="file" id="photo" accept="image/*" multiple hidden>
+      ${q.kind === "photo" ? "" : CHECKLIST(false)}
       <div id="after"></div>
       <div class="chat" id="chat"></div>
       <div class="ask-row"><textarea id="askq" placeholder="Küsi midagi selle ülesande kohta…"></textarea><button id="asksend">Saada</button></div>
@@ -577,6 +587,7 @@ async function viewPractice(params) {
       <div class="mustphoto" id="mustphoto" ${needPhoto ? "" : "hidden"}>
         <b class="serif">📷 Nüüd pildista oma lahendus</b>
         <p class="small">Olümpiaadil saab punkte lahenduskäigu eest, mitte ainult vastuse eest. Järgmine ülesanne avaneb, kui lahendus on hinnatud.</p>
+        ${CHECKLIST(true)}
         <button class="accent block" data-photo>Pildista lahendus</button>
       </div>
       <a class="btn block" id="nextq" href="#" ${needPhoto ? "hidden" : ""}>Järgmine ülesanne →</a>`;

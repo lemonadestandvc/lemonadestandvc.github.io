@@ -223,3 +223,8 @@ body.sheet-open { overflow: hidden; }
 .timer { position: sticky; top: 0; z-index: 5; margin: 0 -4px 10px; padding: 8px 12px; border-radius: 10px; background: var(--card, #1d1a26); border: 1px solid var(--gold); font-size: 15px; text-align: center; }
 .timer.over { border-color: var(--crimson-2); color: var(--crimson-2); }
 .weekly { white-space: pre-wrap; font-size: 14px; line-height: 1.45; }
+
+.checklist { margin: 10px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; font-size: 15px; }
+.checklist summary { cursor: pointer; font-weight: 600; }
+.checklist label { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; }
+.checklist input { margin-top: 4px; flex: none; }
