@@ -61,10 +61,14 @@ const h = (html) => { const t = document.createElement("template"); t.innerHTML 
 // Markdown + LaTeX: protect math from the markdown parser, then let KaTeX render it.
 // KaTeX rejects a bare command as a subscript (T_\max), which LaTeX allows; the tutor and the
 // new-numbers versions sometimes write it, so it is wrapped in braces before rendering.
-const fixTex = (m) => m.replace(/([_^])\\([A-Za-z]+)(?![A-Za-z{])/g, "$1{\\$2}");
+// It also rejects a superscript straight after a spacing command (\,^\circ), so an empty group goes between.
+const fixTex = (m) => m.replace(/([_^])\\([A-Za-z]+)(?![A-Za-z{])/g, "$1{\\$2}").replace(/(\\[,;:! ]|~)\s*\^/g, "$1{}^")
+  // A middle dot inside \text{…} fails too (J/(kg·°C)).
+  .replace(/\\text\{([^{}]*·[^{}]*)\}/g, (_, t) => "\\text{" + t.split("·").join("}{\\cdot}\\text{") + "}");
 function rich(text) {
   const math = [];
   let s = String(text || "").replace(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g, (m) => { math.push(fixTex(m)); return `@@M${math.length - 1}@@`; });
+  s = s.replace(/\{,\}/g, ","); // a LaTeX decimal comma written outside math
   s = window.marked ? marked.parse(s, { breaks: true }) : esc(s).replace(/\n/g, "<br>");
   return s.replace(/@@M(\d+)@@/g, (_, i) => esc(math[+i]));
 }
